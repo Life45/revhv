@@ -196,12 +196,6 @@ namespace hv::ept
 	{
 		for (size_t i = 0; i < ept_pd_count; i++)
 		{
-			ept_pdpte& pdpte = ept_pages.pdpte[i];
-			pdpte.read_access = 1;
-			pdpte.write_access = 1;
-			pdpte.execute_access = 1;
-			pdpte.page_frame_number = MmGetPhysicalAddress(&ept_pages.pde_2mb[i]).QuadPart >> 12;
-
 			// Update PDEs
 			for (size_t j = 0; j < 512; j++)
 			{
@@ -233,30 +227,30 @@ namespace hv::ept
 					continue;
 				}
 			}
+		}
 
-			// Update split PT entries
-			for (size_t split_index = 0; split_index < ept_pages.split_pte_used; split_index++)
+		// Update split PT entries
+		for (size_t split_index = 0; split_index < ept_pages.split_pte_used; split_index++)
+		{
+			ept_pte* pt = reinterpret_cast<ept_pte*>(&ept_pages.split_pte[split_index]);
+
+			for (size_t k = 0; k < 512; k++)
 			{
-				ept_pte* pt = reinterpret_cast<ept_pte*>(&ept_pages.split_pte[split_index]);
+				ept_pte& pte = pt[k];
 
-				for (size_t k = 0; k < 512; k++)
+				// Get the memory type for this 4 KB page
+				bool pte_is_uniform = false;
+				const uint8_t pte_memory_type = hv::memory::get_mtrr_range_memory_type(mtrr_state, pte.page_frame_number << 12, 0x1000, pte_is_uniform);
+
+				// It should always be uniform for a single 4 KB page
+				if (!pte_is_uniform)
 				{
-					ept_pte& pte = pt[k];
-
-					// Get the memory type for this 4 KB page
-					bool pte_is_uniform = false;
-					const uint8_t pte_memory_type = hv::memory::get_mtrr_range_memory_type(mtrr_state, pte.page_frame_number << 12, 0x1000, pte_is_uniform);
-
-					// It should always be uniform for a single 4 KB page
-					if (!pte_is_uniform)
-					{
-						LOG_ERROR("4KB pages should always have uniform MTRR memory type, something is wrong!");
-						// TODO: Better assertion handling
-						return;
-					}
-
-					pte.memory_type = pte_memory_type;
+					LOG_ERROR("4KB pages should always have uniform MTRR memory type, something is wrong!");
+					// TODO: Better assertion handling
+					return;
 				}
+
+				pte.memory_type = pte_memory_type;
 			}
 		}
 	}

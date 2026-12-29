@@ -84,8 +84,8 @@ namespace hv::memory
 
 	/// @brief Gets the memory type for a given physical address and size based on the MTRR state
 	/// @param state Reference to the mtrr_state struct containing the MTRR state
-	/// @param physical_address The physical address to get the memory type for
-	/// @param target_size The size of the memory range to get the memory type for
+	/// @param physical_address The physical address to get the memory type for. Must be aligned to target_size
+	/// @param target_size The size of the memory range to get the memory type for. Must be a power of two
 	/// @param is_uniform Reference to a bool that will be set to true if the memory type is uniform across the entire range, false otherwise
 	/// @return The memory type for the given physical address and size. If not uniform, the memory type of most restrictive MTRR will be returned.
 	uint8_t get_mtrr_range_memory_type(const mtrr_state& state, uint64_t physical_address, size_t target_size, bool& is_uniform);
