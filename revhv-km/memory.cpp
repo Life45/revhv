@@ -165,8 +165,8 @@ namespace hv::memory
 				host_pdpt[pml4_va.pdpt_idx].flags = new_pdpte.flags;
 
 				// Align current address down to 1GB large page boundary, then advance by 1GB
-				current_address = reinterpret_cast<void*>(reinterpret_cast<uint64_t>(current_address) & ~0xFFFFFFFFULL);
-				current_address = reinterpret_cast<void*>(reinterpret_cast<uint64_t>(current_address) + 0x100000000);
+				current_address = reinterpret_cast<void*>(reinterpret_cast<uint64_t>(current_address) & ~0x3FFFFFFFULL);
+				current_address = reinterpret_cast<void*>(reinterpret_cast<uint64_t>(current_address) + 0x40000000);
 			}
 			// 2 MB large page
 			else if (level == page_table_level::pde)
@@ -520,6 +520,24 @@ namespace hv::memory
 
 		const uint8_t first_type = get_mtrr_memory_type_single(state, physical_address);
 		uint8_t result_type = first_type;
+
+		// Only fixed MTRRs (below 1 MB) or a variable MTRR that covers just part of the range can make its type vary.
+		// Otherwise the first page's type applies to the whole range and the walk below can be skipped.
+		const uint64_t offset_mask = target_size - 1;
+		bool needs_walk = physical_address < 0x100000;
+		for (size_t i = 0; i < state.variable_count && !needs_walk; i++)
+		{
+			if (!state.variable[i].mask.valid)
+				continue;
+
+			const uint64_t range_mask = state.variable[i].mask.page_frame_number << 12;
+			const uint64_t range_base = state.variable[i].base.page_frame_number << 12;
+			const bool overlaps = ((physical_address ^ range_base) & range_mask & ~offset_mask) == 0;
+			needs_walk = overlaps && (range_mask & offset_mask) != 0;
+		}
+
+		if (!needs_walk)
+			return result_type;
 
 		// Walk each 4 KB page in the range, starting from the second page
 		const uint64_t end_address = physical_address + target_size;

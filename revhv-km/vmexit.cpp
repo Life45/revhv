@@ -587,6 +587,8 @@ namespace hv::vmexit
 			LOG_ERROR("Failed to update guest CR0 for CLTS");
 			error::unrecoverable_host_error(vcpu);
 		}
+
+		advance_guest_rip();
 	}
 
 	static void handle_lmsw(vcpu::guest_context* guest_context, vcpu::vcpu* vcpu, const vmx_exit_qualification_mov_cr qualification)
@@ -761,7 +763,7 @@ namespace hv::vmexit
 		qualification.flags = vmx::vmx_vmread(VMCS_EXIT_QUALIFICATION);
 
 		// guest physical address that caused the ept-violation
-		const auto physical_address = vmx::vmx_vmread(qualification.caused_by_translation ? VMCS_GUEST_PHYSICAL_ADDRESS : VMCS_EXIT_GUEST_LINEAR_ADDRESS);
+		const auto physical_address = vmx::vmx_vmread(VMCS_GUEST_PHYSICAL_ADDRESS);
 
 		const auto hook = ept::get_hook_by_orig_pfn(current_ept_pages, physical_address >> 12);
 		if (hook && hook->pte)

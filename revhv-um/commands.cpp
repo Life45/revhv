@@ -946,6 +946,10 @@ namespace commands
 		if (dot_pos != std::string::npos)
 			lookup_name.erase(dot_pos);
 
+		// First non-empty drain signals that the driver has loaded. Must be set up before the poller's workers start.
+		m_snapshot_triggered.store(false, std::memory_order_relaxed);
+		m_trace_poller.set_on_first_data([this]() { m_snapshot_triggered.store(true, std::memory_order_relaxed); });
+
 		// Start the poller now so it is ready to drain entries the moment the driver loads.
 		m_trace_poller.start(output_dir);
 
@@ -955,12 +959,11 @@ namespace commands
 		else
 			logger::warn("Failed to save trace config");
 
-		// Arm the triggered flag and start the async snapshot thread.
+		// Start the async snapshot thread.
 		//
 		// The thread waits until the first non-empty trace batch arrives, which signals that the driver has loaded and tracing has started.
 		// It polls the module list until the target driver appears, then exports modules.bin so the offline parser has the complete list.
 		const std::filesystem::path snapshot_path = m_trace_poller.get_output_dir() / "modules.bin";
-		m_snapshot_triggered.store(false, std::memory_order_relaxed);
 		m_onload_snapshot_thread = std::thread(
 			[this, lookup_name, snapshot_path]()
 			{
@@ -993,9 +996,6 @@ namespace commands
 
 				logger::warn("Poller stopped before '{}' appeared in the module list; modules.bin not updated", lookup_name);
 			});
-
-		// Register the callback on poller: first non-empty drain signals that the driver has loaded.
-		m_trace_poller.set_on_first_data([this]() { m_snapshot_triggered.store(true, std::memory_order_relaxed); });
 
 		std::cout << std::format("Onload auto-trace armed for '{}', output: {}\n"
 								 "Load the driver and tracing will start automatically.\n",
